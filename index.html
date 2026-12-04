@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#020617">
+  <title>Pulse — coach de respiration</title>
+  <style>
+    /* Thème sombre : le fond est imposé, le reste suit une échelle de 4 px. */
+    :root {
+      --bg-0: #1e293b;
+      --bg-1: #0f172a;
+      --bg-2: #020617;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --line: oklch(0.55 0.03 250 / 0.35);
+      --cyan: #67e8f9;
+      --violet: #c4b5fd;
+      --ink: #0f172a;
+      --ease: cubic-bezier(0.16, 1, 0.3, 1);
+      --orb-min: 0.62;
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      min-height: 100%;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      color: var(--text);
+      font-family: "Segoe UI", "Helvetica Neue", system-ui, sans-serif;
+      font-size: clamp(1rem, 2.6vw, 1.0625rem);
+      line-height: 1.45;
+      background: radial-gradient(ellipse at 50% 18%, #1e293b 0%, #0f172a 48%, #020617 100%);
+    }
+
+    button {
+      font: inherit;
+      color: inherit;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    p,
+    h1 {
+      margin: 0;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--cyan);
+      outline-offset: 3px;
+    }
+
+    ::selection {
+      background: oklch(0.78 0.1 220 / 0.35);
+    }
+
+    .app {
+      width: min(100%, 32rem);
+      margin-inline: auto;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+      padding:
+        max(24px, env(safe-area-inset-top))
+        16px
+        max(32px, env(safe-area-inset-bottom));
+    }
+
+    .mast {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 12px;
+    }
+
+    .mast-row {
+      width: 100%;
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .brand {
+      font-size: clamp(1.75rem, 5vw, 2.125rem);
+      font-weight: 600;
+      letter-spacing: -0.03em;
+      line-height: 1.1;
+    }
+
+    .lede {
+      max-width: 34ch;
+      color: var(--muted);
+      font-size: clamp(0.95rem, 2.4vw, 1.05rem);
+    }
+
+    .cycles {
+      flex: 0 0 auto;
+      color: var(--muted);
+      font-size: clamp(0.85rem, 2.2vw, 0.95rem);
+      font-variant-numeric: tabular-nums;
+      text-align: right;
+    }
+
+    /* L'anneau est l'instrument : il reste centré, le texte autour est aligné à gauche. */
+    .stage {
+      width: min(100%, 280px);
+      margin-inline: auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .dial {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 1;
+    }
+
+    .ring {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .ring-track {
+      fill: none;
+      stroke: oklch(0.62 0.03 250 / 0.28);
+      stroke-width: 10;
+    }
+
+    .ring-progress {
+      fill: none;
+      stroke: url(#pulse-gradient);
+      stroke-width: 10;
+      stroke-linecap: round;
+    }
+
+    /*
+      Le cercle lumineux ne porte aucune transition :
+      son échelle est écrite à chaque frame par le script.
+    */
+    .orb {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 58%;
+      aspect-ratio: 1;
+      border-radius: 50%;
+      background:
+        radial-gradient(circle at 38% 34%,
+          oklch(0.97 0.02 210) 0%,
+          oklch(0.86 0.08 205) 26%,
+          oklch(0.68 0.12 230) 58%,
+          oklch(0.48 0.14 285) 100%);
+      box-shadow:
+        0 0 28px oklch(0.82 0.12 210 / 0.42),
+        0 0 64px oklch(0.62 0.16 290 / 0.28);
+      transform: translate(-50%, -50%) scale(var(--orb-min));
+      will-change: transform;
+    }
+
+    .readout {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      min-height: 4.5rem;
+    }
+
+    .phase {
+      font-size: clamp(1.15rem, 3vw, 1.4rem);
+      font-weight: 650;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+    }
+
+    .seconds {
+      color: var(--muted);
+      font-size: clamp(0.95rem, 2.4vw, 1.05rem);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .schemes {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .scheme,
+    .toggle {
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      transition: background-color 180ms var(--ease), filter 180ms var(--ease);
+    }
+
+    .scheme {
+      min-height: 48px;
+      padding: 12px 8px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 4px;
+      background: oklch(0.22 0.02 255 / 0.72);
+      text-align: left;
+    }
+
+    .scheme:hover,
+    .toggle:hover {
+      filter: brightness(1.08);
+    }
+
+    .scheme:active,
+    .toggle:active {
+      filter: brightness(0.96);
+    }
+
+    .scheme[aria-pressed="true"] {
+      background: oklch(0.3 0.04 250 / 0.95);
+      border-color: oklch(0.82 0.1 210 / 0.85);
+    }
+
+    .scheme-name {
+      font-weight: 650;
+      font-size: clamp(0.95rem, 2.4vw, 1.05rem);
+    }
+
+    .scheme-rhythm {
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      font-size: 0.85rem;
+    }
+
+    .scheme[aria-pressed="true"] .scheme-rhythm {
+      color: var(--cyan);
+    }
+
+    .toggle {
+      min-height: 52px;
+      padding: 12px 20px;
+      border: 0;
+      font-size: clamp(1.05rem, 2.6vw, 1.15rem);
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      color: var(--ink);
+      background: linear-gradient(120deg, #fb7185 0%, #fdba74 100%);
+    }
+
+    .toggle[data-state="running"] {
+      background: linear-gradient(120deg, #67e8f9 0%, #c4b5fd 100%);
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    @media (max-width: 380px) {
+      .mast-row {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 4px;
+      }
+
+      .cycles {
+        text-align: left;
+      }
+
+      .scheme {
+        padding: 10px 8px;
+      }
+    }
+
+    /* L'anneau cède de la place pour que le bouton principal reste visible. */
+    @media (max-height: 760px) {
+      .app {
+        gap: 16px;
+        padding-top: 16px;
+        padding-bottom: 16px;
+      }
+
+      .stage {
+        width: min(100%, 220px);
+        gap: 8px;
+      }
+
+      .readout {
+        min-height: 0;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .scheme,
+      .toggle {
+        transition: none;
+      }
+    }
+
+    @media (forced-colors: active) {
+      .scheme,
+      .toggle {
+        border: 1px solid ButtonText;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header class="mast">
+      <div class="mast-row">
+        <h1 class="brand">Pulse</h1>
+        <p class="cycles" id="cycles">0 cycles complétés</p>
+      </div>
+      <p class="lede">Suivez l’anneau. Le cercle s’ouvre à l’inspiration et se referme à l’expiration.</p>
+    </header>
+
+    <section class="stage" aria-label="Guide visuel">
+      <div class="dial">
+        <svg class="ring" viewBox="0 0 280 280" aria-hidden="true">
+          <defs>
+            <linearGradient id="pulse-gradient" x1="140" y1="8" x2="140" y2="272" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#22d3ee"></stop>
+              <stop offset="100%" stop-color="#a78bfa"></stop>
+            </linearGradient>
+          </defs>
+          <circle class="ring-track" cx="140" cy="140" r="130"></circle>
+          <circle
+            id="ring-progress"
+            class="ring-progress"
+            cx="140"
+            cy="140"
+            r="130"
+            transform="rotate(-90 140 140)"
+          ></circle>
+        </svg>
+        <div class="orb" id="orb"></div>
+      </div>
+      <div class="readout">
+        <p class="phase" id="phase" aria-hidden="true">Inspirez</p>
+        <p class="seconds" id="seconds" aria-hidden="true">4 s</p>
+      </div>
+      <p class="sr-only" id="live" aria-live="polite" aria-atomic="true"></p>
+    </section>
+
+    <section class="controls" aria-label="Commandes">
+      <div class="schemes" role="group" aria-label="Schéma respiratoire">
+        <button type="button" class="scheme" data-scheme="box" aria-pressed="true">
+          <span class="scheme-name">Box</span>
+          <span class="scheme-rhythm">4-4-4-4</span>
+        </button>
+        <button type="button" class="scheme" data-scheme="calm" aria-pressed="false">
+          <span class="scheme-name">Calme</span>
+          <span class="scheme-rhythm">4-7-8</span>
+        </button>
+        <button type="button" class="scheme" data-scheme="coherence" aria-pressed="false">
+          <span class="scheme-name">Cohérence</span>
+          <span class="scheme-rhythm">5-5</span>
+        </button>
+      </div>
+    </section>
+
+    <button type="button" class="toggle" id="toggle" data-state="idle" aria-pressed="false">
+      Démarrer
+    </button>
+  </main>
+
+  <script>
+    /* Pulse — coach de respiration.
+       Tout est local : dessin SVG, boucle requestAnimationFrame, Web Audio. */
+    (function () {
+      var STORAGE_KEY = 'pulse-cycles'
+      var RADIUS = 130
+      var CIRCUMFERENCE = 2 * Math.PI * RADIUS
+      var SCALE_MIN = 0.62
+      var SCALE_MAX = 1
+      var CHIMES = {
+        inhale: { frequency: 528, duration: 0.55 },
+        exhale: { frequency: 396, duration: 0.55 },
+        hold: { frequency: 440, duration: 0.18 },
+        pause: { frequency: 440, duration: 0.18 }
+      }
+
+      /* Box : quatre temps égaux. Calme : 4-7-8 sans pause basse.
+         Cohérence : inspiration et expiration seules. */
+      var SCHEMES = {
+        box: {
+          phases: [
+            { name: 'Inspirez', seconds: 4, kind: 'inhale' },
+            { name: 'Retenez', seconds: 4, kind: 'hold' },
+            { name: 'Expirez', seconds: 4, kind: 'exhale' },
+            { name: 'Pause', seconds: 4, kind: 'pause' }
+          ]
+        },
+        calm: {
+          phases: [
+            { name: 'Inspirez', seconds: 4, kind: 'inhale' },
+            { name: 'Retenez', seconds: 7, kind: 'hold' },
+            { name: 'Expirez', seconds: 8, kind: 'exhale' }
+          ]
+        },
+        coherence: {
+          phases: [
+            { name: 'Inspirez', seconds: 5, kind: 'inhale' },
+            { name: 'Expirez', seconds: 5, kind: 'exhale' }
+          ]
+        }
+      }
+
+      var orb = document.getElementById('orb')
+      var ring = document.getElementById('ring-progress')
+      var phaseEl = document.getElementById('phase')
+      var secondsEl = document.getElementById('seconds')
+      var liveEl = document.getElementById('live')
+      var cyclesEl = document.getElementById('cycles')
+      var toggleBtn = document.getElementById('toggle')
+      var schemeButtons = document.querySelectorAll('.scheme')
+
+      var schemeId = 'box'
+      var running = false
+      var phaseIndex = 0
+      var phaseStartedAt = 0
+      var cycles = readCycles()
+      var frameId = 0
+      var audioCtx = null
+      var shownPhase = ''
+      var shownSeconds = -1
+      var shownCycles = -1
+
+      ring.style.strokeDasharray = String(CIRCUMFERENCE)
+      ring.style.strokeDashoffset = String(CIRCUMFERENCE)
+
+      function readCycles () {
+        try {
+          var raw = localStorage.getItem(STORAGE_KEY)
+          var value = Number.parseInt(raw, 10)
+          if (!Number.isFinite(value) || value < 0) return 0
+          return value
+        } catch (err) {
+          return 0
+        }
+      }
+
+      function writeCycles (value) {
+        try {
+          localStorage.setItem(STORAGE_KEY, String(value))
+        } catch (err) {
+          /* Mode privé : on garde le total en mémoire pour la session. */
+        }
+      }
+
+      function currentScheme () {
+        return SCHEMES[schemeId]
+      }
+
+      function currentPhase () {
+        return currentScheme().phases[phaseIndex]
+      }
+
+      function cycleLabel (count) {
+        if (count === 1) return '1 cycle complété'
+        return count + ' cycles complétés'
+      }
+
+      /* Carillon : une sinusoïde et une enveloppe attaque / décroissance.
+         528 Hz inspire, 396 Hz expire, 440 Hz pendant 0,18 s sur les pauses. */
+      function ensureAudio () {
+        var Ctx = window.AudioContext || window.webkitAudioContext
+        if (!Ctx) return null
+        if (!audioCtx) audioCtx = new Ctx()
+        return audioCtx
+      }
+
+      function playChime (kind) {
+        var spec = CHIMES[kind]
+        var ctx = ensureAudio()
+        if (!spec || !ctx) return
+
+        var sound = function () {
+          var now = ctx.currentTime
+          var osc = ctx.createOscillator()
+          var gain = ctx.createGain()
+          var attack = Math.min(0.03, spec.duration * 0.22)
+          var peak = kind === 'inhale' || kind === 'exhale' ? 0.08 : 0.06
+
+          osc.type = 'sine'
+          osc.frequency.setValueAtTime(spec.frequency, now)
+          gain.gain.setValueAtTime(0.0001, now)
+          gain.gain.exponentialRampToValueAtTime(peak, now + attack)
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + spec.duration)
+          osc.connect(gain)
+          gain.connect(ctx.destination)
+          osc.start(now)
+          osc.stop(now + spec.duration + 0.02)
+          osc.addEventListener('ended', function () {
+            osc.disconnect()
+            gain.disconnect()
+          })
+        }
+
+        if (ctx.state === 'suspended') {
+          ctx.resume().then(sound).catch(function () {})
+          return
+        }
+        sound()
+      }
+
+      /* Avance d'autant de phases que le temps réellement écoulé, y compris
+         si l'onglet a été mis en arrière-plan. Un seul carillon : la phase d'arrivée. */
+      function step (now) {
+        var phases = currentScheme().phases
+        var elapsed = now - phaseStartedAt
+        var duration = phases[phaseIndex].seconds * 1000
+        if (elapsed < duration) return
+
+        var remaining = elapsed
+        var index = phaseIndex
+        var cursor = phaseStartedAt
+        var wrapped = 0
+        var guard = 0
+
+        while (remaining >= phases[index].seconds * 1000 && guard < 1000) {
+          var span = phases[index].seconds * 1000
+          remaining -= span
+          cursor += span
+          index = (index + 1) % phases.length
+          if (index === 0) wrapped += 1
+          guard += 1
+        }
+
+        phaseIndex = index
+        phaseStartedAt = cursor
+        if (wrapped > 0) {
+          cycles += wrapped
+          writeCycles(cycles)
+        }
+        playChime(phases[phaseIndex].kind)
+      }
+
+      function phaseProgress (now, phase) {
+        var duration = phase.seconds * 1000
+        var ratio = (now - phaseStartedAt) / duration
+        if (ratio < 0) return 0
+        if (ratio > 1) return 1
+        return ratio
+      }
+
+      /* Échelle linéaire : progression 0 → taille basse, progression 1 → taille haute. */
+      function orbScale (progress, phase) {
+        if (phase.kind === 'inhale') {
+          return SCALE_MIN + (SCALE_MAX - SCALE_MIN) * progress
+        }
+        if (phase.kind === 'exhale') {
+          return SCALE_MAX + (SCALE_MIN - SCALE_MAX) * progress
+        }
+        /* Poumons pleins pendant « Retenez », vides pendant « Pause ». */
+        if (phase.kind === 'hold') return SCALE_MAX
+        return SCALE_MIN
+      }
+
+      function cycleProgress (now) {
+        var phases = currentScheme().phases
+        var total = 0
+        var before = 0
+        var i
+        for (i = 0; i < phases.length; i += 1) {
+          var ms = phases[i].seconds * 1000
+          total += ms
+          if (i < phaseIndex) before += ms
+        }
+        var into = phaseProgress(now, phases[phaseIndex]) * phases[phaseIndex].seconds * 1000
+        if (total === 0) return 0
+        return (before + into) / total
+      }
+
+      function paintOrb (scale) {
+        orb.style.transform = 'translate(-50%, -50%) scale(' + scale.toFixed(4) + ')'
+      }
+
+      function paintRing (progress) {
+        var offset = CIRCUMFERENCE * (1 - progress)
+        ring.style.strokeDashoffset = String(offset)
+        ring.style.opacity = progress <= 0.001 ? '0' : '1'
+      }
+
+      function paintReadout (phase, secondsLeft, announce) {
+        if (phase.name !== shownPhase) {
+          shownPhase = phase.name
+          phaseEl.textContent = phase.name
+          if (announce) liveEl.textContent = phase.name
+        }
+        if (secondsLeft !== shownSeconds) {
+          shownSeconds = secondsLeft
+          secondsEl.textContent = secondsLeft + ' s'
+        }
+        if (cycles !== shownCycles) {
+          shownCycles = cycles
+          cyclesEl.textContent = cycleLabel(cycles)
+        }
+      }
+
+      function renderIdle () {
+        var phase = currentScheme().phases[0]
+        phaseIndex = 0
+        shownPhase = ''
+        shownSeconds = -1
+        paintOrb(SCALE_MIN)
+        paintRing(0)
+        paintReadout(phase, phase.seconds, false)
+        liveEl.textContent = ''
+      }
+
+      function renderFrame (now) {
+        var phase = currentPhase()
+        var progress = phaseProgress(now, phase)
+        var remainingMs = phase.seconds * 1000 * (1 - progress)
+        var secondsLeft = Math.max(1, Math.ceil(remainingMs / 1000))
+        paintOrb(orbScale(progress, phase))
+        paintRing(cycleProgress(now))
+        paintReadout(phase, secondsLeft, true)
+      }
+
+      function tick (now) {
+        if (!running) return
+        step(now)
+        renderFrame(now)
+        frameId = requestAnimationFrame(tick)
+      }
+
+      function syncSchemes () {
+        var i
+        for (i = 0; i < schemeButtons.length; i += 1) {
+          var button = schemeButtons[i]
+          button.setAttribute('aria-pressed', button.dataset.scheme === schemeId ? 'true' : 'false')
+        }
+      }
+
+      function syncToggle () {
+        toggleBtn.dataset.state = running ? 'running' : 'idle'
+        toggleBtn.setAttribute('aria-pressed', running ? 'true' : 'false')
+        toggleBtn.textContent = running ? 'Arrêter' : 'Démarrer'
+      }
+
+      function startSession () {
+        running = true
+        phaseIndex = 0
+        phaseStartedAt = performance.now()
+        shownPhase = ''
+        shownSeconds = -1
+        ensureAudio()
+        syncToggle()
+        playChime('inhale')
+        frameId = requestAnimationFrame(tick)
+      }
+
+      function stopSession () {
+        running = false
+        if (frameId) {
+          cancelAnimationFrame(frameId)
+          frameId = 0
+        }
+        syncToggle()
+        renderIdle()
+      }
+
+      function onToggle () {
+        if (running) {
+          stopSession()
+          return
+        }
+        startSession()
+      }
+
+      /* Un nouveau schéma pendant la session repart tout de suite sur l'inspiration. */
+      function onScheme (id) {
+        if (!SCHEMES[id] || id === schemeId) return
+        schemeId = id
+        syncSchemes()
+        if (!running) {
+          renderIdle()
+          return
+        }
+        phaseIndex = 0
+        phaseStartedAt = performance.now()
+        shownPhase = ''
+        shownSeconds = -1
+        playChime('inhale')
+        renderFrame(phaseStartedAt)
+      }
+
+      toggleBtn.addEventListener('click', onToggle)
+      var b
+      for (b = 0; b < schemeButtons.length; b += 1) {
+        schemeButtons[b].addEventListener('click', function (event) {
+          onScheme(event.currentTarget.dataset.scheme)
+        })
+      }
+
+      syncSchemes()
+      syncToggle()
+      renderIdle()
+    })()
+  </script>
+</body>
+</html>
